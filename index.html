@@ -31,12 +31,18 @@ add('live',222,458,250,208,'background:#081a33');
 function rad(w,k){const c=[R,O,Y,G],rr=[44,64,84,104],fan=(r,col,o,sw)=>`<path d="M${125-r*.87} ${62+r*.5}A${r} ${r} 0 0 0 ${125+r*.87} ${62+r*.5}" fill="none" stroke="${col}" stroke-width="${sw}" opacity="${o}"/>`;
 const d=w==null?null:36+Math.min(w,150)/150*68;
 return `<svg width="250" height="208" viewBox="0 0 250 208">${rr.map((r,i)=>fan(r,c[i],k==i?.85:.25,16)).join('')}${d==null?'':fan(d,'#fff',1,5)}<g><animate attributeName="opacity" values="1;.2;1" dur="1s" repeatCount="indefinite"/>${d==null?'':fan(d,c[k],.9,11)}</g><rect x="103" y="6" width="44" height="88" rx="18" fill="#eef3f8"/><path d="M109 28q16-8 32 0l-4 16h-24zM113 70h24l4 14h-32z" fill="#14263f"/><text x="125" y="205" text-anchor="middle" font-size="24" font-weight="700" fill="${k<0?'#9ab':c[k]}">${w==null?'NO ECHO':w+' cm'}</text></svg>`}
-function connect(){const v=prompt('Sensor ESP32 IP address (shown in Serial Monitor)',ip||'192.168.');if(!v)return;ip=v.trim();try{localStorage.hpgIp=ip}catch(e){}live=true;wall=ground=null;sensor=false;camera();draw();poll()}
+function camUrl(v){v=(v||'').trim();if(!v)return '';if(/^https?:\/\//i.test(v))return v;return v.includes('/')?`http://${v}`:`http://${v}:81/stream`}
+function sensorBase(v){v=(v||'').trim().replace(/\/data\/?$/i,'').replace(/\/+$/,'');if(!v)return '';return /^https?:\/\//i.test(v)?v:`http://${v}`}
+function connect(){const v=prompt('Sensor ESP32 IP or URL (shown in Serial Monitor)',ip||'192.168.');if(!v)return;ip=v.trim();try{localStorage.hpgIp=ip}catch(e){}live=true;wall=ground=null;sensor=false;camera();draw();poll()}
 hot(214,412,362,44,'Connect live sensor',connect);
 function camera(){const c=$('cam');c.innerHTML='';const say=(t,col)=>{$('cs').textContent=t;$('cs').style.color=col;$('dot').style.background=col};
-if(!live||!cip){c.textContent=live?'Add the camera IP on the Live Camera page':camOn?'Demo Mode: no live video. Click the top-right badge for Live Mode.':'Camera disconnected (demo)';return say('Not connected','#9ab')}
-const m=new Image();m.crossOrigin='anonymous';m.style.cssText='left:0;top:0;width:100%;height:100%';m.onload=()=>say('Connected',G);m.onerror=()=>{if(m.crossOrigin!=null){m.removeAttribute('crossorigin');m.src=m.src+'&r=1'}else say('Camera not reachable',R)};m.src=`http://${cip}:81/stream?t=${Date.now()}`;c.append(m);say('Connecting…',Y)}
-let busy=false;async function poll(){if(!live||busy)return;busy=true;try{const d=await(await fetch(`http://${ip}/data`,{signal:AbortSignal.timeout(900)})).json(),ok=v=>v>=2&&v<=400?Math.round(v):null;if(!live)return;wall=ok(d.wall);ground=ok(d.ground);LIM=d.limit>0?d.limit:30;edge=d.edge===0||d.edge===1?d.edge:null;sensor=true}catch(e){if(!live)return;sensor=false}finally{busy=false}draw()}
+if(!live||!cip){c.style.padding='80px 20px';c.textContent=live?'Enter your ESP32-CAM IP or URL on the Live Camera page':camOn?'Demo Mode: enter your ESP32-CAM IP on Live Camera to connect directly.':'Camera disconnected (demo)';return say('Not connected','#9ab')}
+const base=camUrl(cip),sep=base.includes('?')?'&':'?',src=`${base}${sep}t=${Date.now()}`,mixed=location.protocol==='https:'&&/^http:\/\//i.test(base);
+c.style.padding='0';const m=new Image();m.crossOrigin='anonymous';m.style.cssText='left:0;top:0;width:100%;height:100%;object-fit:contain';
+m.onload=()=>say('ESP32-CAM connected',G);
+m.onerror=()=>{if(m.crossOrigin!=null){m.removeAttribute('crossorigin');m.src=src+'&r=1'}else{say('Camera not reachable',R);c.innerHTML=`<div style="position:static;padding:48px 24px;color:#ffb4b4;font-size:16px;line-height:1.5">Could not reach <b>${base.replace(/[<>&"]/g,'')}</b>.<br>${mixed?'Chrome blocks <b>http://</b> cameras inside an <b>https://</b> Netlify site.<br>Click the icon left of the address bar → <b>Site settings</b> → <b>Insecure content</b> → <b>Allow</b>, then reload — or enter an <b>https://</b> tunnel URL.':'Check that the ESP32-CAM is powered on and on the same Wi-Fi network.'}</div>`}};
+m.src=src;c.append(m);say('Connecting to ESP32-CAM…',Y)}
+let busy=false;async function poll(){if(!live||!ip||busy)return;busy=true;try{const d=await(await fetch(`${sensorBase(ip)}/data`,{signal:AbortSignal.timeout(900)})).json(),ok=v=>v>=2&&v<=400?Math.round(v):null;if(!live)return;wall=ok(d.wall);ground=ok(d.ground);LIM=d.limit>0?d.limit:30;edge=d.edge===0||d.edge===1?d.edge:null;sensor=true}catch(e){if(!live)return;sensor=false}finally{busy=false}draw()}
 function gauge(v,max,c,l){return `<svg width="240" height="186" viewBox="0 0 240 186"><path d="M72 135A68 68 0 1 1 168 135" fill="none" stroke="#17365c" stroke-width="15" stroke-linecap="round"/><path d="M72 135A68 68 0 1 1 168 135" fill="none" stroke="${c}" stroke-width="15" pathLength="100" stroke-dasharray="${v==null?0:Math.min(v/max,1)*100} 200"/><g text-anchor="middle" fill="#fff" font-weight="700"><text x="120" y="95" font-size="44">${v??'--'}</text><text x="120" y="122" font-size="20">cm</text><rect x="52" y="148" width="136" height="35" rx="10" fill="${c}"/><text x="120" y="172" font-size="20" fill="#021">${l}</text></g></svg>`}
 function set(id,show,html){const e=$(id);e.classList.toggle('on',show);if(e._h!==html)e.innerHTML=e._h=html}
 function beep(){try{au=au||new AudioContext();const o=au.createOscillator(),v=au.createGain();o.frequency.value=900;v.gain.value=.05;o.connect(v);v.connect(au.destination);o.start();o.stop(au.currentTime+.15)}catch(e){}}
@@ -58,10 +64,11 @@ p.innerHTML=`<h2>${names[i]}</h2>`+['',`Sensor ESP32 IP <input id="a" value="${i
 D.map((d,j)=>`<button data-r="${j}">${d[0]}</button>`).join('')+'<br><button id="t">▶ Start / stop auto tour</button><p>All readings here are DEMO DATA.</p>',
 '<button id="x">⬇ Download CSV</button><button id="z">Clear</button><table>'+log.map(r=>`<tr><td>${r[0]}<td>${r[1]}<td>${r[2]}`).join('')+'</table>',
 'Hill roads are narrow, with rock walls on one side and steep drops on the other. Hill Parking Guard warns a reversing driver about both.<br>Hardware: ESP32 DevKit, ESP32-CAM, 2 × HC-SR04, buzzer, red LED, green LED.<br>Team: Kristi Subba and Bidhya Subba, Class 8<br>Govt. Model Senior Secondary School Chota Samdong, Soreng, Sikkim'][i];
-if(i==1){if(live&&cip)$('v').src=`http://${cip}:81/stream`;$('c').onclick=()=>{ip=$('a').value.trim();cip=$('b').value.trim();live=true;wall=ground=null;sensor=false;camera();draw();poll();go(1)}}
+if(i==1){if(live&&cip)$('v').src=camUrl(cip);$('c').onclick=()=>{ip=$('a').value.trim();cip=$('b').value.trim();live=!!ip||!!cip;wall=ground=null;sensor=false;camera();draw();poll();go(1)}}
 if(i==3){p.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{run(+b.dataset.r);go(0)});$('t').onclick=()=>{if(tour){clearInterval(tour);tour=0;return}let n=0;go(0);run(0);tour=setInterval(()=>run(++n%4),4000)}}
 if(i==4){$('z').onclick=()=>{log=[];go(4);draw()};$('x').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['Time,Event,Reading\n'+log.map(r=>r.slice(0,3).join()).join('\n')]));a.download='alerts.csv';a.click()}}}
 let now={};const store=(k,v)=>{try{if(v===undefined)return localStorage[k]||'';localStorage[k]=v}catch(e){return ''}};cip=store('hpgCam');
+{const q=new URLSearchParams(location.search),qi=(q.get('sensor')||q.get('ip')||'').trim(),qc=(q.get('cam')||q.get('cip')||'').trim();if(qi){ip=qi;store('hpgIp',ip)}if(qc){cip=qc;store('hpgCam',cip)}if(ip||cip){live=true;wall=ground=null;sensor=false;camOn=true}}
 const baseDraw=draw,baseGo=go;
 draw=function(){baseDraw();panel()};
 function panel(){const e=$('lv');if(!e||page!=3)return;const w=sensor?wall:null,g=sensor?ground:null,ed=sensor?edge:null,drop=ed===1||g>LIM;
@@ -70,7 +77,7 @@ const state=drop?'HILL DROP: STOP':w==null?'NO SENSOR DATA':w<20?'CRITICAL: STOP
 e.innerHTML=`<b style="color:${live?G:Y}">● ${live?(sensor?'LIVE SENSOR':'CONNECTING / NOT REACHABLE'):'DEMO DATA'}</b><div style="position:static;font-size:80px;font-weight:800;line-height:1.2;color:${col}">${w??'--'}<small style="font-size:28px"> cm</small></div><div style="position:static;font-size:32px;font-weight:800;color:${col}">${state}</div>Ground: ${ed!=null?(ed?'EDGE DETECTED (IR)':'detected (IR)'):g==null?'sensor not connected':g+' cm'}<div style="position:static;height:16px;background:#17365c;border-radius:8px;margin-top:10px"><div style="position:static;height:16px;border-radius:8px;background:${col};width:${w==null?0:Math.min(w/2,100)}%"></div></div>`}
 function place(x,y,w,h,z){Object.assign($('cam').style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',zIndex:z})}
 go=function(i){baseGo(i);if(i!=1&&i!=3){place(1022,460,485,212,'');return}
-const form=`Sensor ESP32 IP<br><input id="a" value="${ip}" placeholder="192.168.1.50"><br>ESP32-CAM IP<br><input id="b" value="${cip}" placeholder="192.168.1.51"><br><button id="c">Connect live</button>`;
+const form=`Sensor ESP32 IP / URL<br><input id="a" value="${ip}" placeholder="192.168.1.50"><br>ESP32-CAM IP / URL<br><input id="b" value="${cip}" placeholder="192.168.1.51"><br><button id="c">Connect ESP32-CAM</button><div style="position:static;font-size:13px;color:#9fe8ff;margin-top:8px;line-height:1.4">Direct ESP32-CAM only. Accepts an IP (e.g. <code>192.168.1.51</code>) or full <code>http://</code> / <code>https://</code> stream URL. Auto-connects next time or via <code>?cam=IP</code>.</div>`;
 $('page').innerHTML=`<h2 style="margin:0">${i==3?'🧪 Demo Lab: Live Project Test':'📷 Live Camera'}</h2><div style="position:static;margin-left:850px;width:400px">${form}${i==3?'<div id="lv" style="position:static;margin-top:14px"></div>':''}</div>`+(i==3?`<div style="position:absolute;left:34px;top:650px">No hardware? Practise with demo data:<br>${D.map((d,j)=>`<button data-r="${j}">${d[0]}</button>`).join('')}</div>`:'');
 place(230,200,800,i==3?540:600,5);
 $('c').onclick=()=>{ip=$('a').value.trim();cip=$('b').value.trim();store('hpgIp',ip);store('hpgCam',cip);live=!!ip||!!cip;wall=ground=null;sensor=false;camOn=true;camera();draw();poll()};
@@ -100,11 +107,11 @@ add('ab',8,544,170,42,'display:block;line-height:40px;font-size:16px;padding-lef
 {const b=document.createElement('button');b.textContent=names[6];b.onclick=()=>go(6);$('side').append(b);$('side').style.height='450px';[...$('side').children].forEach(x=>x.style.height='62px')}
 let model,aiOn=false,eyeText='Camera AI off',personAt=0,sim={d:200,run:false,sc:'wall',why:'Press Start'};
 function decide(w,drop,person){if(drop)return['STOP',0,'Drop or missing ground reading'];if(w==null)return['STOP',0,'No wall reading'];if(person)return['STOP',0,'Person or animal seen'];if(w<25)return['STOP',0,'Wall closer than 25 cm'];if(w<60)return['SLOW',1,'Wall closer than 60 cm'];return['REVERSE',2,'Path clear']}
-function send(m){if(!live||!ip){$('msg6').textContent='Connect the ESP32 first (Demo Lab page). No command was sent.';return}fetch(`http://${ip}/cmd?m=${m}`).then(()=>$('msg6')&&($('msg6').textContent='Board received: '+m)).catch(()=>$('msg6')&&($('msg6').textContent='Command failed. Use the car’s power switch.'))}
+function send(m){if(!live||!ip){$('msg6').textContent='Connect the ESP32 first (Demo Lab page). No command was sent.';return}fetch(`${sensorBase(ip)}/cmd?m=${m}`).then(()=>$('msg6')&&($('msg6').textContent='Board received: '+m)).catch(()=>$('msg6')&&($('msg6').textContent='Command failed. Use the car’s power switch.'))}
 const lib=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.append(e)});
 async function startAI(){if(aiOn)return;try{eyeText='Loading AI model (needs internet)…';if(!model){await lib('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');await lib('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');model=await cocoSsd.load()}aiOn=true;eyeText='AI ready';look()}catch(e){eyeText='AI could not load. Check the internet connection.'}}
 async function look(){if(!aiOn)return;const img=$('cam').querySelector('img,video'),cv=$('eye'),iw=img&&(img.videoWidth||img.naturalWidth),ih=img&&(img.videoHeight||img.naturalHeight);
-if(!iw)eyeText='No camera picture. Connect the ESP32-CAM or start the laptop camera.';else try{const r=(await model.detect(img)).filter(o=>o.score>.55);
+if(!iw)eyeText='No camera picture. Connect the ESP32-CAM directly.';else try{const r=(await model.detect(img)).filter(o=>o.score>.55);
 if(cv){const c=cv.getContext('2d');cv.width=iw;cv.height=ih;c.drawImage(img,0,0);c.strokeStyle=c.fillStyle='#4dff78';c.lineWidth=3;c.font='22px sans-serif';r.forEach(o=>{c.strokeRect(...o.bbox);c.fillText(o.class,o.bbox[0]+4,o.bbox[1]+22)})}
 eyeText=r.length?'Sees: '+r.map(o=>`${o.class} ${Math.round(o.score*100)}%`).join(', '):'No known object';
 aiDrive(r,cv&&cv.getContext('2d'),{img,w:iw,h:ih})}catch(e){eyeText='AI cannot read the camera. Upload the new camera code.'}
@@ -121,21 +128,6 @@ c.fillStyle='#10233d';c.fillRect(0,0,600,300);c.fillStyle='#444c58';c.fillRect(c
 const x=40+sim.d*2;c.fillStyle='#1fb6ff';c.fillRect(x,150,120,45);c.fillRect(x+30,120,65,35);c.fillStyle='#000';for(const k of[25,95]){c.beginPath();c.arc(x+k,195,16,0,7);c.fill()}
 c.font='40px sans-serif';if(sim.sc=='person')c.fillText('🚶',150,205);c.fillStyle=v?v>1?G:Y:R;c.font='bold 30px sans-serif';c.fillText(sim.why?act:'READY',250,50);$('why').textContent=sim.why||'Choose a test.'},60);
 $('page').style.zIndex=$('side').style.zIndex=4;
-let lap=null;
-const espCamera=camera;camera=function(){if(!lap)return espCamera();
-if(!camOn||(live&&cip)){stopLap();return espCamera()}
-const c=$('cam');if(!c.querySelector('video')){c.innerHTML='';const v=document.createElement('video');v.autoplay=v.muted=v.playsInline=true;v.srcObject=lap;v.style.cssText='left:0;top:0;width:100%;height:100%;object-fit:contain';c.append(v)}
-$('cs').textContent='Laptop camera (demo)';$('cs').style.color=Y;$('dot').style.background=Y};
-function stopLap(){if(lap)lap.getTracks().forEach(t=>t.stop());lap=null}
-function lapMsg(t){let m=$('lapm');if(!m){m=add('lapm',230,200,800,90,'display:block;z-index:9;background:#5a0f18;border:2px solid #ff5a68;border-radius:10px;padding:10px 16px;font-size:18px','')}m.textContent=t;m.style.display=t&&page?'block':'none'}
-async function toggleLap(){if(lap){stopLap();camera();lapMsg('');return label()}
-const b=$('lapb');if(b)b.textContent='Starting camera… press Allow';lapMsg('');
-try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw{name:'NotSupported'};
-lap=await Promise.race([navigator.mediaDevices.getUserMedia({video:true}),new Promise((_,no)=>setTimeout(()=>no({name:'NoAnswer'}),15000))]);
-camOn=true;if(cip&&live)cip='';camera();const v=$('cam').querySelector('video');if(v)v.play().catch(()=>{})}
-catch(e){lapMsg(({NotAllowedError:'Camera blocked. Open this file in Chrome or Edge, click the camera icon in the address bar and choose Allow. On Windows also check Settings > Privacy > Camera.',NotFoundError:'No camera was found on this computer.',NotReadableError:'Camera is busy. Close Zoom, Teams or the Camera app, then try again.',NotSupported:'This viewer cannot use the camera. Download the file and open it in Chrome or Edge.',NoAnswer:'No answer to the camera request. Open the downloaded file in Chrome or Edge and press Allow.'})[e.name]||'Camera error: '+e.name)}label()}
-function label(){const b=$('lapb');if(b)b.textContent=lap?'⏹ Stop laptop camera':'💻 Laptop camera demo'}
-const goPrev=go;go=function(i){goPrev(i);if($('lapm'))$('lapm').style.display='none';if(i==3||i==6){const b=document.createElement('button');b.id='lapb';b.onclick=toggleLap;i==3?$('page').querySelector('[data-r]').parentNode.append(b):$('ai').after(b);label()}draw()};
 const drawPrev=draw;draw=function(){drawPrev();if(page)$('run').style.display='none'};
 let wantAuto=false,held='',aiText='AI DRIVER: waiting for camera';
 function lightColour(c,[x,y,w,h]){const d=c.getImageData(x,y,Math.max(1,w|0),Math.max(1,h|0)).data,n={RED:0,YELLOW:0,GREEN:0};
@@ -147,12 +139,12 @@ const [act,why]=has(['person','dog','cow','cat','horse','sheep'])?['STOP','perso
 aiText=`AI DRIVER: ${act} (${why})`;
 if(act=='STOP'){if(wantAuto){held=why;send('stop')}if(why.startsWith('person'))personAt=Date.now()}
 else if(wantAuto&&held){if(held=='red light'&&col=='GREEN')send('auto');else if(held!='red light'&&held!='yellow light')wantAuto=false;held=''}}
-function useFile(f){if(!f)return;stopLap();wantAuto=false;const c=$('cam'),v=f.type.startsWith('video'),m=document.createElement(v?'video':'img');if(v)m.autoplay=m.loop=m.muted=true;m.src=URL.createObjectURL(f);m.style.cssText='left:0;top:0;width:100%;height:100%;object-fit:contain';c.innerHTML='';c.append(m);$('cs').textContent='Test file (demo)';label();startAI()}
+function useFile(f){if(!f)return;wantAuto=false;const c=$('cam'),v=f.type.startsWith('video'),m=document.createElement(v?'video':'img');if(v)m.autoplay=m.loop=m.muted=true;m.src=URL.createObjectURL(f);m.style.cssText='left:0;top:0;width:100%;height:100%;object-fit:contain';c.innerHTML='';c.append(m);$('cs').textContent='Test file (demo)';startAI()}
 const goSig=go;go=function(i){goSig(i);if(i!=6)return;
 $('see').insertAdjacentHTML('afterend','<div id="drv" style="position:static;font-size:26px;font-weight:800"></div><label style="font-size:16px">Test with a road photo or video: <input type="file" id="file" accept="image/*,video/*"></label><br>');
 $('file').onchange=e=>useFile(e.target.files[0]);$('eye').style.height='260px';
 const a=$('auto').onclick;$('auto').onclick=()=>{if(/STOP/.test(aiText)&&aiOn){$('msg6').textContent='AI says STOP, so the car will not start.';return}wantAuto=live&&!!ip;a()};
 $('stop').onclick=()=>{wantAuto=false;held='';send('stop')}};
 setInterval(()=>{const e=$('drv');if(e){e.textContent=aiText;e.style.color=/STOP/.test(aiText)?R:/GO/.test(aiText)?G:Y}},200);
-function fit(){const k=Math.min(innerWidth/1536,innerHeight/1024);s.style.transform=`translate(${(innerWidth-1536*k)/2}px,0) scale(${k})`}onresize=fit;fit();camera();draw();setInterval(()=>live?poll():draw(),300);
+function fit(){const k=Math.min(innerWidth/1536,innerHeight/1024);s.style.transform=`translate(${(innerWidth-1536*k)/2}px,0) scale(${k})`}onresize=fit;fit();camera();draw();if(live&&ip)poll();setInterval(()=>live?poll():draw(),300);
 </script></body></html>

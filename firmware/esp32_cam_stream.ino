@@ -7,6 +7,7 @@ const char* PASS = "YOUR_PASSWORD";
 
 esp_err_t stream(httpd_req_t *req) {
   httpd_resp_set_type(req, "multipart/x-mixed-replace;boundary=frame");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   while (true) {
     camera_fb_t *fb = esp_camera_fb_get();
     if (!fb) return ESP_FAIL;
